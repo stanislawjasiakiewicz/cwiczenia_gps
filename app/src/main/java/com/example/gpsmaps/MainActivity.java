@@ -28,13 +28,15 @@ import org.osmdroid.views.overlay.Marker;
 
 public class MainActivity extends AppCompatActivity {
 
-    private static final int PERMISSION_REQUEST_CODE = 100;
+    private static final int PERMISSION_REQUEST_CODE = 100; // kod zapytania o uprawnienia
 
+    // pola / widoki
     private LocationManager locationManager;
     private TextView tvProvider, tvLatitude, tvLongitude, tvGpsStatus, tvInternetStatus;
     private SwipeRefreshLayout swipeRefreshLayout;
     private MapView mapView;
 
+    // listener GPS
     private final LocationListener locationListener = new LocationListener() {
         @Override
         public void onLocationChanged(@NonNull Location location) {
@@ -47,12 +49,14 @@ public class MainActivity extends AppCompatActivity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
 
+        // konfiguracja osmdroid
         Configuration.getInstance().load(getApplicationContext(),
                 android.preference.PreferenceManager.getDefaultSharedPreferences(getApplicationContext()));
         Configuration.getInstance().setUserAgentValue("GpsMapsApp");
 
-        setContentView(R.layout.activity_main);
+        setContentView(R.layout.activity_main); // layout
 
+        // bindowanie widoków
         tvProvider = findViewById(R.id.tvProvider);
         tvLatitude = findViewById(R.id.tvLatitude);
         tvLongitude = findViewById(R.id.tvLongitude);
@@ -63,6 +67,7 @@ public class MainActivity extends AppCompatActivity {
 
         locationManager = (LocationManager) getSystemService(LOCATION_SERVICE);
 
+        // swipe-to-refresh
         swipeRefreshLayout.setOnRefreshListener(() -> {
             checkPermissionAndStartLocation();
             checkGpsAndInternet();
@@ -74,6 +79,7 @@ public class MainActivity extends AppCompatActivity {
         checkGpsAndInternet();
     }
 
+    // konfiguracja mapy
     private void setupMap() {
         XYTileSource cyclOSM = new XYTileSource(
                 "CyclOSM",
@@ -88,10 +94,12 @@ public class MainActivity extends AppCompatActivity {
         mapView.setTileSource(cyclOSM);
         mapView.setMultiTouchControls(true);
 
+        // punkt startowy (na sztywno)
         GeoPoint point = new GeoPoint(53.0106, 18.6056);
         mapView.getController().setZoom(15.0);
         mapView.getController().setCenter(point);
 
+        // pinezka
         Marker marker = new Marker(mapView);
         marker.setPosition(point);
         marker.setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_BOTTOM);
@@ -106,6 +114,7 @@ public class MainActivity extends AppCompatActivity {
         mapView.getOverlays().add(marker);
     }
 
+    // zapytanie o uprawnienie GPS
     private void checkPermissionAndStartLocation() {
         if (ActivityCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION)
                 != PackageManager.PERMISSION_GRANTED) {
@@ -117,6 +126,7 @@ public class MainActivity extends AppCompatActivity {
         }
     }
 
+    // start nasłuchiwania GPS
     private void startLocationUpdates() {
         String provider = LocationManager.GPS_PROVIDER;
         if (provider == null) {
@@ -137,6 +147,7 @@ public class MainActivity extends AppCompatActivity {
         }
     }
 
+    // status GPS / internetu
     private void checkGpsAndInternet() {
         boolean gpsEnabled = locationManager.isProviderEnabled(LocationManager.GPS_PROVIDER);
         tvGpsStatus.setText("GPS: " + (gpsEnabled ? "ON" : "OFF"));
@@ -153,6 +164,7 @@ public class MainActivity extends AppCompatActivity {
         tvInternetStatus.setTextColor(internetEnabled ? Color.GREEN : Color.RED);
     }
 
+    // odpowiedź na zapytanie o uprawnienia
     @Override
     public void onRequestPermissionsResult(int requestCode, @NonNull String[] permissions,
                                            @NonNull int[] grantResults) {
@@ -164,6 +176,7 @@ public class MainActivity extends AppCompatActivity {
         }
     }
 
+    // cykl życia - mapa
     @Override
     protected void onResume() {
         super.onResume();
