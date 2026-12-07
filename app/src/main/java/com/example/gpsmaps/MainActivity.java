@@ -26,6 +26,9 @@ import org.osmdroid.util.GeoPoint;
 import org.osmdroid.views.MapView;
 import org.osmdroid.views.overlay.Marker;
 
+import org.osmdroid.events.MapEventsReceiver;
+import org.osmdroid.views.overlay.MapEventsOverlay;
+
 public class MainActivity extends AppCompatActivity {
 
     private static final int PERMISSION_REQUEST_CODE = 100; // kod zapytania o uprawnienia
@@ -35,6 +38,8 @@ public class MainActivity extends AppCompatActivity {
     private TextView tvProvider, tvLatitude, tvLongitude, tvGpsStatus, tvInternetStatus;
     private SwipeRefreshLayout swipeRefreshLayout;
     private MapView mapView;
+    private com.google.android.material.navigationrail.NavigationRailView navigationRail;
+    private Marker marker;
 
     // listener GPS
     private final LocationListener locationListener = new LocationListener() {
@@ -64,6 +69,7 @@ public class MainActivity extends AppCompatActivity {
         tvInternetStatus = findViewById(R.id.tvInternetStatus);
         swipeRefreshLayout = findViewById(R.id.swipeRefreshLayout);
         mapView = findViewById(R.id.mapView);
+        navigationRail = findViewById(R.id.navigationRail);
 
         locationManager = (LocationManager) getSystemService(LOCATION_SERVICE);
 
@@ -75,6 +81,13 @@ public class MainActivity extends AppCompatActivity {
         });
 
         setupMap();
+        navigationRail.setOnItemSelectedListener(item -> {
+            if (item.getItemId() == R.id.nav_location) {
+                pokazAktualnaLokalizacjeNaMapie();
+                return true;
+            }
+            return true; // nav_map - nic specjalnego, zostawiamy mapę jak jest
+        });
         checkPermissionAndStartLocation();
         checkGpsAndInternet();
     }
@@ -94,13 +107,28 @@ public class MainActivity extends AppCompatActivity {
         mapView.setTileSource(cyclOSM);
         mapView.setMultiTouchControls(true);
 
-        // punkt startowy (na sztywno)
         GeoPoint point = new GeoPoint(53.0106, 18.6056);
         mapView.getController().setZoom(15.0);
         mapView.getController().setCenter(point);
 
+        //klik na mapie ustawia marker w tym miejscu
+        MapEventsReceiver mapEventsReceiver = new MapEventsReceiver() {
+            @Override
+            public boolean singleTapConfirmedHelper(GeoPoint p) {
+                marker.setPosition(p);
+                mapView.invalidate();
+                return true;
+            }
+
+            @Override
+            public boolean longPressHelper(GeoPoint p) {
+                return false;
+            }
+        };
+        mapView.getOverlays().add(new MapEventsOverlay(mapEventsReceiver));
+
         // pinezka
-        Marker marker = new Marker(mapView);
+        marker = new Marker(mapView);
         marker.setPosition(point);
         marker.setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_BOTTOM);
 
@@ -112,6 +140,24 @@ public class MainActivity extends AppCompatActivity {
         }
 
         mapView.getOverlays().add(marker);
+    }
+
+    private void pokazAktualnaLokalizacjeNaMapie() {
+        if (ActivityCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION)
+                != PackageManager.PERMISSION_GRANTED) {
+            checkPermissionAndStartLocation();
+            return;
+        }
+        Location location = locationManager.getLastKnownLocation(LocationManager.GPS_PROVIDER);
+        if (location == null) {
+            location = locationManager.getLastKnownLocation(LocationManager.NETWORK_PROVIDER);
+        }
+        if (location != null) {
+            GeoPoint point = new GeoPoint(location.getLatitude(), location.getLongitude());
+            marker.setPosition(point);
+            mapView.getController().animateTo(point);
+            mapView.invalidate();
+        }
     }
 
     // zapytanie o uprawnienie GPS
