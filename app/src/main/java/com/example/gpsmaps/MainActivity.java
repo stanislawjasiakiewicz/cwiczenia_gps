@@ -1,10 +1,12 @@
 package com.example.gpsmaps;
 
 import android.Manifest;
+import android.annotation.SuppressLint;
 import android.content.pm.PackageManager;
 import android.graphics.Color;
 import android.graphics.PorterDuff;
 import android.graphics.drawable.Drawable;
+import android.location.Criteria;
 import android.location.Location;
 import android.location.LocationListener;
 import android.location.LocationManager;
@@ -20,7 +22,6 @@ import androidx.core.content.ContextCompat;
 import androidx.swiperefreshlayout.widget.SwipeRefreshLayout;
 
 import org.osmdroid.config.Configuration;
-import org.osmdroid.tileprovider.tilesource.TileSourceFactory;
 import org.osmdroid.tileprovider.tilesource.XYTileSource;
 import org.osmdroid.util.GeoPoint;
 import org.osmdroid.views.MapView;
@@ -28,6 +29,8 @@ import org.osmdroid.views.overlay.Marker;
 
 import org.osmdroid.events.MapEventsReceiver;
 import org.osmdroid.views.overlay.MapEventsOverlay;
+
+import android.content.Intent;
 
 public class MainActivity extends AppCompatActivity {
 
@@ -75,25 +78,28 @@ public class MainActivity extends AppCompatActivity {
 
         // swipe-to-refresh
         swipeRefreshLayout.setOnRefreshListener(() -> {
-            checkPermissionAndStartLocation();
-            checkGpsAndInternet();
+            sprawdzUprawnienieIUruchomLokalizacje();
+            sprawdzGpsIInternet();
             swipeRefreshLayout.setRefreshing(false);
         });
 
-        setupMap();
+        skonfigurujMape();
         navigationRail.setOnItemSelectedListener(item -> {
             if (item.getItemId() == R.id.nav_location) {
                 pokazAktualnaLokalizacjeNaMapie();
                 return true;
+            } else if (item.getItemId() == R.id.nav_share) {
+                udostepnijLokalizacje();
+                return true;
             }
-            return true; // nav_map - nic specjalnego, zostawiamy mapę jak jest
+            return true;
         });
-        checkPermissionAndStartLocation();
-        checkGpsAndInternet();
+        sprawdzUprawnienieIUruchomLokalizacje();
+        sprawdzGpsIInternet();
     }
 
     // konfiguracja mapy
-    private void setupMap() {
+    private void skonfigurujMape() {
         XYTileSource cyclOSM = new XYTileSource(
                 "CyclOSM",
                 0, 20, 256, ".png",
@@ -111,7 +117,7 @@ public class MainActivity extends AppCompatActivity {
         mapView.getController().setZoom(15.0);
         mapView.getController().setCenter(point);
 
-        //klik na mapie ustawia marker w tym miejscu
+        // klik na mapie ustawia marker w tym miejscu
         MapEventsReceiver mapEventsReceiver = new MapEventsReceiver() {
             @Override
             public boolean singleTapConfirmedHelper(GeoPoint p) {
@@ -142,10 +148,10 @@ public class MainActivity extends AppCompatActivity {
         mapView.getOverlays().add(marker);
     }
 
+    // lokalizacja na mapie
     private void pokazAktualnaLokalizacjeNaMapie() {
-        if (ActivityCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION)
-                != PackageManager.PERMISSION_GRANTED) {
-            checkPermissionAndStartLocation();
+        if (!maUprawnienieLokalizacji()) {
+            sprawdzUprawnienieIUruchomLokalizacje();
             return;
         }
         Location location = locationManager.getLastKnownLocation(LocationManager.GPS_PROVIDER);
@@ -160,29 +166,47 @@ public class MainActivity extends AppCompatActivity {
         }
     }
 
+    // udostępnianie lokalizacji
+    private void udostepnijLokalizacje() {
+        if (marker == null) return;
+
+        GeoPoint p = marker.getPosition();
+        String tekst = "Moja lokalizacja: " + p.getLatitude() + ", " + p.getLongitude();
+
+        Intent shareIntent = new Intent(Intent.ACTION_SEND);
+        shareIntent.setType("text/plain");
+        shareIntent.putExtra(Intent.EXTRA_TEXT, tekst);
+        startActivity(Intent.createChooser(shareIntent, "Udostępnij lokalizację"));
+    }
+
+    private boolean maUprawnienieLokalizacji() {
+        return ActivityCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION)
+                == PackageManager.PERMISSION_GRANTED;
+    }
+
     // zapytanie o uprawnienie GPS
-    private void checkPermissionAndStartLocation() {
-        if (ActivityCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION)
-                != PackageManager.PERMISSION_GRANTED) {
+    private void sprawdzUprawnienieIUruchomLokalizacje() {
+        if (maUprawnienieLokalizacji()) {
+            rozpocznijAktualizacjeLokalizacji();
+        } else {
             ActivityCompat.requestPermissions(this,
                     new String[]{Manifest.permission.ACCESS_FINE_LOCATION},
                     PERMISSION_REQUEST_CODE);
-        } else {
-            startLocationUpdates();
         }
     }
 
     // start nasłuchiwania GPS
-    private void startLocationUpdates() {
-        String provider = LocationManager.GPS_PROVIDER;
+    @SuppressLint("MissingPermission")
+    private void rozpocznijAktualizacjeLokalizacji() {
+        Criteria criteria = new Criteria();
+        String provider = locationManager.getBestProvider(criteria, true);
         if (provider == null) {
             tvProvider.setText("Best provider: none");
             return;
         }
         tvProvider.setText("Best provider: " + provider);
 
-        if (ActivityCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION)
-                == PackageManager.PERMISSION_GRANTED) {
+        if (maUprawnienieLokalizacji()) {
             locationManager.requestLocationUpdates(provider, 2000, 1, locationListener);
 
             Location lastKnown = locationManager.getLastKnownLocation(provider);
@@ -194,7 +218,7 @@ public class MainActivity extends AppCompatActivity {
     }
 
     // status GPS / internetu
-    private void checkGpsAndInternet() {
+    private void sprawdzGpsIInternet() {
         boolean gpsEnabled = locationManager.isProviderEnabled(LocationManager.GPS_PROVIDER);
         tvGpsStatus.setText("GPS: " + (gpsEnabled ? "ON" : "OFF"));
         tvGpsStatus.setTextColor(gpsEnabled ? Color.GREEN : Color.RED);
@@ -217,7 +241,7 @@ public class MainActivity extends AppCompatActivity {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults);
         if (requestCode == PERMISSION_REQUEST_CODE) {
             if (grantResults.length > 0 && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
-                startLocationUpdates();
+                rozpocznijAktualizacjeLokalizacji();
             }
         }
     }
@@ -229,7 +253,7 @@ public class MainActivity extends AppCompatActivity {
         if (mapView != null) {
             mapView.onResume();
         }
-        checkGpsAndInternet();
+        sprawdzGpsIInternet();
     }
 
     @Override
